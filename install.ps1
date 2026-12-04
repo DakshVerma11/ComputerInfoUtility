@@ -1,4 +1,4 @@
-﻿# Safe, verifiable downloader & launcher for Windows Hardware Inspection Utility.
+# Safe, verifiable downloader & launcher for Windows Hardware Inspection Utility.
 # Usage:
 #   irm https://raw.githubusercontent.com/DakshVerma11/ComputerInfoUtility/main/install.ps1 | iex
 #   .\install.ps1 -InspectOnly
