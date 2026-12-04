@@ -53,7 +53,9 @@ function Export-InspectionReports {
 function Start-LoopbackReportServer {
     param(
         [Parameter(Mandatory = $true)][string]$HtmlPath,
-        [int]$Port = 0
+        [int]$Port = 0,
+        $ReportObject = $null,
+        [string]$ToolsDir = ''
     )
     if (-not (Test-Path $HtmlPath)) { throw "HTML file not found: $HtmlPath" }
     $htmlBytes = [System.IO.File]::ReadAllBytes($HtmlPath)
@@ -62,7 +64,7 @@ function Start-LoopbackReportServer {
     $listener.Start()
     $boundPort = ($listener.LocalEndpoint).Port
     $url = "http://127.0.0.1:$boundPort/"
-    Write-Host "Local loopback report server running at $url (enables WebRTC Camera/Mic tests). Press Ctrl+C to stop." -ForegroundColor Cyan
+    Write-Host "Local loopback report server running at $url (enables WebRTC Camera/Mic & 1-click Stress Tests). Press Ctrl+C to stop." -ForegroundColor Cyan
     Start-Process $url
 
     try {
@@ -83,6 +85,24 @@ function Start-LoopbackReportServer {
                     if ($reqLine -match '^GET\s+/favicon\.ico') {
                         $resp = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 204 No Content`r`nConnection: close`r`n`r`n")
                         $stream.Write($resp, 0, $resp.Length)
+                    }
+                    elseif ($reqLine -match '^POST\s+/api/stress\?([^ ]+)') {
+                        $qs = $Matches[1]
+                        $mode = 'Quick'; $dur = 30
+                        if ($qs -match 'mode=([A-Za-z]+)') { $mode = $Matches[1] }
+                        if ($qs -match 'duration=(\d+)') { $dur = [int]$Matches[1] }
+                        if ($mode -notin @('Quick', 'CPU', 'RAM', 'GPU', 'Storage', 'Battery', 'Combined')) { $mode = 'Quick' }
+                        if ($dur -lt 5) { $dur = 5 } elseif ($dur -gt 900) { $dur = 900 }
+
+                        Write-Host "  [UI Request] Running $mode stress test (${dur}s)..." -ForegroundColor Magenta
+                        $stressOut = Invoke-StressSuite -Mode $mode -DurationSeconds $dur -HardwareReport $ReportObject -ToolsDir $ToolsDir
+                        if ($null -ne $ReportObject) { $ReportObject.stressTest = $stressOut }
+                        $jsonBody = ([PSCustomObject]@{ stressTest = $stressOut } | ConvertTo-Json -Depth 15 -Compress)
+                        $bodyBytes = [System.Text.Encoding]::UTF8.GetBytes($jsonBody)
+                        $header = "HTTP/1.1 200 OK`r`nContent-Type: application/json; charset=utf-8`r`nContent-Length: $($bodyBytes.Length)`r`nConnection: close`r`n`r`n"
+                        $hdrBytes = [System.Text.Encoding]::ASCII.GetBytes($header)
+                        $stream.Write($hdrBytes, 0, $hdrBytes.Length)
+                        $stream.Write($bodyBytes, 0, $bodyBytes.Length)
                     }
                     else {
                         $header = "HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($htmlBytes.Length)`r`nConnection: close`r`n`r`n"

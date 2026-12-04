@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  const R = window.__DEVICE_REPORT__ || {};
+  let R = window.__DEVICE_REPORT__ || {};
 
   const METRIC_LABELS = {
     verifiedModel: "Verified Processor Model", vendor: "Silicon Vendor", architecture: "Microarchitecture",
@@ -43,65 +43,6 @@
     randomRead4K_Iops: "Random 4K IOPS", bytesWritten: "Bytes Written (Zero-Write)"
   };
 
-  function encodeUtf8Safe(str) {
-    if (typeof TextEncoder !== "undefined") {
-      return new TextEncoder().encode(str);
-    }
-    const clean = String(str).replace(/[\uD800-\uDFFF]/g, "\uFFFD");
-    const utf8 = unescape(encodeURIComponent(clean));
-    const bytes = new Uint8Array(utf8.length);
-    for (let i = 0; i < utf8.length; i++) bytes[i] = utf8.charCodeAt(i);
-    return bytes;
-  }
-
-  function sha256Hex(str) {
-    const bytes = encodeUtf8Safe(str);
-    const K = [
-      0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
-      0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
-      0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
-      0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
-      0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
-      0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
-      0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
-      0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
-    ];
-    const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
-    const l = bytes.length;
-    const bitLen = l * 8;
-    const paddedLen = Math.ceil((l + 9) / 64) * 64;
-    const buf = new Uint8Array(paddedLen);
-    buf.set(bytes);
-    buf[l] = 0x80;
-    const view = new DataView(buf.buffer);
-    view.setUint32(paddedLen - 4, bitLen >>> 0, false);
-    view.setUint32(paddedLen - 8, Math.floor(bitLen / 4294967296), false);
-
-    const W = new Uint32Array(64);
-    const rotr = (n, x) => (x >>> n) | (x << (32 - n));
-    for (let i = 0; i < paddedLen; i += 64) {
-      for (let t = 0; t < 16; t++) W[t] = view.getUint32(i + t * 4, false);
-      for (let t = 16; t < 64; t++) {
-        const s0 = rotr(7, W[t - 15]) ^ rotr(18, W[t - 15]) ^ (W[t - 15] >>> 3);
-        const s1 = rotr(17, W[t - 2]) ^ rotr(19, W[t - 2]) ^ (W[t - 2] >>> 10);
-        W[t] = (W[t - 16] + s0 + W[t - 7] + s1) >>> 0;
-      }
-      let [a, b, c, d, e, f, g, h] = H;
-      for (let t = 0; t < 64; t++) {
-        const S1 = rotr(6, e) ^ rotr(11, e) ^ rotr(25, e);
-        const ch = (e & f) ^ ((~e) & g);
-        const t1 = (h + S1 + ch + K[t] + W[t]) >>> 0;
-        const S0 = rotr(2, a) ^ rotr(13, a) ^ rotr(22, a);
-        const maj = (a & b) ^ (a & c) ^ (b & c);
-        const t2 = (S0 + maj) >>> 0;
-        h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
-      }
-      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
-      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
-    }
-    return H.map(x => x.toString(16).padStart(8, "0")).join("");
-  }
-
   function esc(v) {
     if (v === null || v === undefined) return "";
     return String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -116,15 +57,25 @@
     return `<span class="badge ${esc(safeCls)}">${esc(text)}</span>`;
   }
 
+  function gaugeBar(labelLeft, labelRight, pct, fillClass) {
+    const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+    return `<div class="gauge-box">
+      <div class="gauge-label"><span>${esc(labelLeft)}</span><span class="mono">${esc(labelRight)}</span></div>
+      <div class="gauge-track"><div class="gauge-fill ${esc(fillClass)}" style="width:${clamped}%"></div></div>
+    </div>`;
+  }
+
+  const METRIC_THEAD = `<thead><tr><th>Metric</th><th>Value</th><th>Classification / Status</th><th>Source &amp; Method</th><th>Confidence</th></tr></thead>`;
+
   function renderMetricRows(obj) {
     if (!obj) return "<tr><td colspan='5'>No data</td></tr>";
     return Object.entries(obj).map(([k, m]) => {
       if (!m || typeof m !== "object" || !("value" in m)) return "";
       const label = METRIC_LABELS[k] || k;
-      const val = (m.value === null || m.value === undefined || m.value === "") ? "<span style='color:var(--muted)'>Unavailable</span>" : `${esc(m.value)}${m.unit ? " " + esc(m.unit) : ""}`;
+      const val = (m.value === null || m.value === undefined || m.value === "") ? "<span style='color:#64748b'>Unavailable</span>" : `${esc(m.value)}${m.unit ? " " + esc(m.unit) : ""}`;
       return `<tr>
         <td><strong>${esc(label)}</strong>${m.notes ? `<div class="meta">${esc(m.notes)}</div>` : ""}</td>
-        <td>${val}</td>
+        <td class="mono">${val}</td>
         <td>${badge(m.classification, m.classification)} ${badge(m.status, m.status)}</td>
         <td class="mono">${esc(m.source)}<br><span style="color:var(--muted)">${esc(m.method)}</span></td>
         <td>${esc(m.confidence)}</td>
@@ -138,7 +89,7 @@
     const validAny = seriesList.some(s => samples.some(pt => pt[s.key] !== null && pt[s.key] !== undefined));
     if (!samples || samples.length < 2 || !validAny) {
       el.innerHTML = `<div class="chart-header"><strong>${esc(title)}</strong>${badge("Sensor Unavailable", "unavailable")}</div>
-        <div class="meta">No hardware sensor readings available for this metric (often requires Administrator privileges + sensor driver on this device). Not fabricated.</div>`;
+        <div class="meta">No hardware sensor readings available for this metric on this device.</div>`;
       return;
     }
 
@@ -185,8 +136,8 @@
     const markerSvg = (markers || []).map((m, mi) => {
       const x = sx(m.elapsedSec || 0).toFixed(1);
       const yOffset = PAD_T + ((mi % 2) * 11);
-      return `<line x1="${x}" y1="${PAD_T}" x2="${x}" y2="${H - PAD_B}" stroke="#64748b" stroke-dasharray="3,3" />
-              <text x="${x}" y="${yOffset}" fill="#94a3b8" font-size="8.5" text-anchor="middle">${esc(m.label)}</text>`;
+      return `<line x1="${x}" y1="${PAD_T}" x2="${x}" y2="${H - PAD_B}" stroke="#1f4d36" stroke-dasharray="3,3" />
+              <text x="${x}" y="${yOffset}" fill="#6ee7b7" font-size="8.5" text-anchor="middle">${esc(m.label)}</text>`;
     }).join("");
 
     const xLeftLabel = xAxisLabels ? xAxisLabels[0] : "0s";
@@ -195,15 +146,15 @@
     el.innerHTML = `
       <div class="chart-header"><strong>${esc(title)}</strong><div class="chart-stats">${statsHtml}</div></div>
       <svg class="chart-svg" viewBox="0 0 ${W} ${H}">
-        <line x1="${PAD_L}" y1="${PAD_T}" x2="${PAD_L}" y2="${H - PAD_B}" stroke="#334155"/>
-        <line x1="${PAD_L}" y1="${H - PAD_B}" x2="${W - PAD_R}" y2="${H - PAD_B}" stroke="#334155"/>
-        <text x="${PAD_L - 6}" y="${PAD_T + 6}" fill="#94a3b8" font-size="10" text-anchor="end">${maxY.toFixed(0)}</text>
-        <text x="${PAD_L - 6}" y="${H - PAD_B}" fill="#94a3b8" font-size="10" text-anchor="end">${minY.toFixed(0)}</text>
-        <text x="${PAD_L}" y="${H - 6}" fill="#94a3b8" font-size="10">${esc(xLeftLabel)}</text>
-        <text x="${W - PAD_R}" y="${H - 6}" fill="#94a3b8" font-size="10" text-anchor="end">${esc(xRightLabel)}</text>
+        <line x1="${PAD_L}" y1="${PAD_T}" x2="${PAD_L}" y2="${H - PAD_B}" stroke="#123524"/>
+        <line x1="${PAD_L}" y1="${H - PAD_B}" x2="${W - PAD_R}" y2="${H - PAD_B}" stroke="#123524"/>
+        <text x="${PAD_L - 6}" y="${PAD_T + 6}" fill="#6ee7b7" font-size="10" text-anchor="end">${maxY.toFixed(0)}</text>
+        <text x="${PAD_L - 6}" y="${H - PAD_B}" fill="#6ee7b7" font-size="10" text-anchor="end">${minY.toFixed(0)}</text>
+        <text x="${PAD_L}" y="${H - 6}" fill="#6ee7b7" font-size="10">${esc(xLeftLabel)}</text>
+        <text x="${W - PAD_R}" y="${H - 6}" fill="#6ee7b7" font-size="10" text-anchor="end">${esc(xRightLabel)}</text>
         ${markerSvg}
         ${paths}
-        <line class="hover-line" x1="0" y1="${PAD_T}" x2="0" y2="${H - PAD_B}" stroke="#38bdf8" stroke-width="1" style="display:none"/>
+        <line class="hover-line" x1="0" y1="${PAD_T}" x2="0" y2="${H - PAD_B}" stroke="#00f0ff" stroke-width="1" style="display:none"/>
       </svg>
       <div class="chart-tooltip"></div>`;
 
@@ -243,19 +194,7 @@
     const str = R.stressTest || null;
 
     document.getElementById("header-meta").textContent =
-      `Session ${sess.sessionId || "N/A"} • ${sess.startedAt || ""} • ${sess.isAdministrator ? "Administrator" : "Standard User"}`;
-
-    let integrityHtml = "";
-    if (R.integrity && window.__CANONICAL_PAYLOAD__) {
-      const calc = sha256Hex(window.__CANONICAL_PAYLOAD__);
-      const match = (calc === R.integrity.canonicalSha256);
-      integrityHtml = match
-        ? `${badge("SHA-256 Verified", "Passed")} Report payload matches embedded digest <span class="mono">${esc(calc.slice(0, 16))}...</span>. <em>Note: verifies file integrity after capture, not OS/BIOS authenticity at capture time.</em>`
-        : `${badge("SHA-256 Mismatch", "Failed")} Payload was edited after generation!`;
-    } else {
-      integrityHtml = `${badge("Integrity Metadata Unavailable", "grey")}`;
-    }
-    document.getElementById("integrity-banner").innerHTML = integrityHtml;
+      `HOST: ${sess.machineName || "LOCAL"} // ${sess.startedAt || ""} // ${sess.isAdministrator ? "ELEVATED (ADMIN)" : "STANDARD USER"}`;
 
     const mobo = sys.motherboard || {};
     const hwGpus = asArray(gpu.hardwareGpus).map(g => g.name.value).join(", ") || "None";
@@ -263,15 +202,15 @@
     const batHealth = bat.present ? `${bat.summary.batteryHealthPct.value ?? "?"}%` : "N/A (Desktop)";
     const stressResults = asArray(str?.results);
     const stressCard = stressResults.length
-      ? `<div class="card"><h3>Stress Test (${esc(str.mode)})</h3><div class="big">${stressResults.map(r => `${esc(r.component)}: ${badge(r.status, r.status)}`).join("<br>")}</div><div class="meta">${asArray(str.telemetry?.samples).length} telemetry samples recorded</div></div>`
-      : `<div class="card"><h3>Stress Test</h3><div class="big">${badge("Read-Only Mode", "grey")}</div><div class="meta">Run with -StressMode Quick to test stability</div></div>`;
+      ? `<div class="card"><h3>Stress Test (${esc(str.mode)})</h3><div class="big">${stressResults.map(r => `${esc(r.component)}: ${badge(r.status, r.status)}`).join("<br>")}</div><div class="meta">${asArray(str.telemetry?.samples).length} telemetry samples</div></div>`
+      : `<div class="card"><h3>Stress Test</h3><div class="big">${badge("Not Run", "grey")}</div><div class="meta">Open the Stress Tests tab to execute</div></div>`;
 
     document.getElementById("overview-cards").innerHTML = `
-      <div class="card"><h3>Device</h3><div class="big">${esc(mobo.systemManufacturer?.value)} ${esc(mobo.systemModel?.value)}</div><div class="meta">Serial: ${esc(mobo.systemSerial?.value)} • BIOS ${esc(mobo.biosVersion?.value)}</div></div>
-      <div class="card"><h3>Processor</h3><div class="big">${esc(cpu.summary?.verifiedModel?.value)}</div><div class="meta">${badge(cpu.summary?.verifiedModel?.classification, cpu.summary?.verifiedModel?.status)} ${esc(cpu.summary?.architecture?.value)} • ${esc(cpu.summary?.physicalCores?.value)}C/${esc(cpu.summary?.logicalThreads?.value)}T</div></div>
-      <div class="card"><h3>Memory (RAM)</h3><div class="big">${esc(ram.summary?.installedTotalGB?.value)} GB ${esc(ram.summary?.ddrGeneration?.value)}</div><div class="meta">${esc(ram.summary?.operatingSpeedMTs?.value)} MT/s • ${esc(ram.summary?.slotsSummary?.value)}</div></div>
-      <div class="card"><h3>Graphics</h3><div class="big">${esc(hwGpus)}</div><div class="meta">Virtual adapters separated: ${asArray(gpu.virtualAdapters).length}</div></div>
-      <div class="card"><h3>Storage</h3><div class="big">${esc(stoSummary)}</div><div class="meta">${asArray(sto.drives).length} physical drive(s) inspected</div></div>
+      <div class="card"><h3>Device</h3><div class="big">${esc(mobo.systemManufacturer?.value)} ${esc(mobo.systemModel?.value)}</div><div class="meta">Serial: ${esc(mobo.systemSerial?.value)} // BIOS ${esc(mobo.biosVersion?.value)}</div></div>
+      <div class="card"><h3>Processor</h3><div class="big">${esc(cpu.summary?.verifiedModel?.value)}</div><div class="meta">${badge(cpu.summary?.verifiedModel?.classification, cpu.summary?.verifiedModel?.status)} ${esc(cpu.summary?.architecture?.value)} // ${esc(cpu.summary?.physicalCores?.value)}C/${esc(cpu.summary?.logicalThreads?.value)}T</div></div>
+      <div class="card"><h3>Memory (RAM)</h3><div class="big">${esc(ram.summary?.installedTotalGB?.value)} GB ${esc(ram.summary?.ddrGeneration?.value)}</div><div class="meta">${esc(ram.summary?.operatingSpeedMTs?.value)} MT/s // ${esc(ram.summary?.slotsSummary?.value)}</div></div>
+      <div class="card"><h3>Graphics</h3><div class="big">${esc(hwGpus)}</div><div class="meta">Virtual adapters filtered: ${asArray(gpu.virtualAdapters).length}</div></div>
+      <div class="card"><h3>Storage</h3><div class="big">${esc(stoSummary)}</div><div class="meta">${asArray(sto.drives).length} physical drive(s)</div></div>
       <div class="card"><h3>Battery Health</h3><div class="big">${esc(batHealth)}</div><div class="meta">${bat.present ? `${esc(bat.summary.fullChargeMWh.value)} / ${esc(bat.summary.designCapacityMWh.value)} mWh` : "No battery"}</div></div>
       ${stressCard}
     `;
@@ -289,10 +228,10 @@
           <h4>${badge(f.severity, f.severity)} [${esc(f.category)}] ${esc(f.title)}</h4>
           <p>${esc(f.summary)}</p>
           ${evList.length ? `<ul>${evList.map(e => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}
-          ${f.buyerGuidance ? `<div class="guidance"><strong>Buyer Guidance:</strong> ${esc(f.buyerGuidance)}</div>` : ""}
+          ${f.buyerGuidance ? `<div class="guidance"><strong>Action:</strong> ${esc(f.buyerGuidance)}</div>` : ""}
         </div>`;
         }).join("")
-      : `<div class="notice-box">${badge("No Anomalies Flagged", "Passed")} All automated hardware cross-checks completed without suspicious mismatches. Always perform the physical & interactive checks too.</div>`;
+      : `<div class="notice-box">${badge("All Clear", "Passed")} No hardware spoofing or critical component anomalies detected.</div>`;
 
     // CPU Tab
     document.getElementById("cpu-metrics").innerHTML = renderMetricRows(cpu.summary);
@@ -304,38 +243,72 @@
       <tr><td>Windows Registry (CentralProcessor\\0)</td><td class="mono">${esc(regCores[0]?.processorNameString || "N/A")}</td></tr>
       <tr><td>WMI / CIM (Win32_Processor)</td><td class="mono">${esc(wmiProcs[0]?.Name || "N/A")}</td></tr>
       <tr><td>Motherboard SMBIOS Type 4</td><td class="mono">${esc(smType4[0]?.versionString || "N/A")}</td></tr>
-      <tr><td>Direct Hardware CPUID (0x80000002..4)</td><td class="mono"><strong>${esc(layers.siliconCpuid?.BrandString || "N/A")}</strong></td></tr>`;
+      <tr><td>Direct Silicon CPUID (0x80000002..4)</td><td class="mono" style="color:var(--neon-green)"><strong>${esc(layers.siliconCpuid?.BrandString || "N/A")}</strong></td></tr>`;
 
-    // RAM Tab
+    // RAM Tab + Visuals
+    const ramTotal = Number(ram.summary?.usableByWindowsGB?.value || ram.summary?.installedTotalGB?.value || 0);
+    const ramAvail = Number(ram.summary?.availableNowGB?.value || 0);
+    const ramUsed = Math.max(0, ramTotal - ramAvail);
+    const ramUsedPct = ramTotal > 0 ? Math.round((ramUsed / ramTotal) * 100) : 0;
+    const ramMods = asArray(ram.modules);
+    document.getElementById("ram-visuals").innerHTML = `
+      <div class="visual-grid">
+        ${gaugeBar(`OS Memory In Use (${ramUsed.toFixed(1)} / ${ramTotal.toFixed(1)} GB)`, `${ramUsedPct}%`, ramUsedPct, ramUsedPct > 85 ? "fill-amber" : "fill-cyan")}
+        <div class="gauge-box">
+          <div class="gauge-label"><span>SMBIOS Memory Slots</span><span class="mono">${esc(ram.summary?.slotsSummary?.value)}</span></div>
+          <div class="slot-strip">${ramMods.map(m => `<div class="slot-chip ${m.populated ? "" : "empty"}">${esc(m.locator)}: ${m.populated ? `${esc(m.capacityGB)}GB ${esc(m.ddrType)}` : "EMPTY"}</div>`).join("")}</div>
+        </div>
+      </div>`;
     document.getElementById("ram-metrics").innerHTML = renderMetricRows(ram.summary);
-    document.getElementById("ram-modules").innerHTML = asArray(ram.modules).map(m => `<tr>
+    document.getElementById("ram-modules").innerHTML = ramMods.map(m => `<tr>
       <td>${esc(m.locator)}</td><td>${m.populated ? `${esc(m.capacityGB)} GB` : "Empty"}</td>
       <td>${esc(m.ddrType)} / ${esc(m.formFactor)}</td><td>${esc(m.manufacturer)}</td>
-      <td class="mono">${esc(m.partNumber)}</td><td>${esc(m.ratedSpeedMHz || "?")} -> ${esc(m.configuredSpeedMHz || "?")} MT/s</td>
+      <td class="mono">${esc(m.partNumber)}</td><td>${esc(m.ratedSpeedMHz || "?")} -&gt; ${esc(m.configuredSpeedMHz || "?")} MT/s</td>
     </tr>`).join("");
 
     // GPU Tab
     document.getElementById("gpu-list").innerHTML = asArray(gpu.hardwareGpus).map(g => `<div class="panel">
       <h3>${esc(g.name.value)} (${esc(g.role)})</h3>
-      <table><tbody>${renderMetricRows({ name: g.name, pciIds: g.pciIds, dedicatedVramMB: g.dedicatedVramMB, sharedSystemMB: g.sharedSystemMB, driverVersion: g.driverVersion })}</tbody></table>
+      <table>${METRIC_THEAD}<tbody>${renderMetricRows({ name: g.name, pciIds: g.pciIds, dedicatedVramMB: g.dedicatedVramMB, sharedSystemMB: g.sharedSystemMB, driverVersion: g.driverVersion })}</tbody></table>
     </div>`).join("") || "<p>No PCI GPUs detected.</p>";
-    document.getElementById("gpu-virtual").innerHTML = asArray(gpu.virtualAdapters).map(v => `<li>${esc(v.name)} (${esc(v.pnpDeviceId)})</li>`).join("") || "<li>None</li>";
+    document.getElementById("gpu-virtual").innerHTML = asArray(gpu.virtualAdapters).map(v => `<li>${esc(v.name)} <span class="mono" style="color:var(--muted)">(${esc(v.pnpDeviceId)})</span></li>`).join("") || "<li>None</li>";
 
-    // Storage Tab
+    // Storage Tab + Visuals
     document.getElementById("storage-list").innerHTML = asArray(sto.drives).map(d => {
       const attrs = asArray(d.smartAttributes);
+      const vols = asArray(d.volumes);
+      const life = d.ssdRemainingLifePct?.value;
+      const temp = d.temperatureC?.value;
+      const volBars = vols.map(v => {
+        const used = Math.max(0, Number(v.sizeGB) - Number(v.freeGB));
+        const pct = v.sizeGB > 0 ? Math.round((used / v.sizeGB) * 100) : 0;
+        return gaugeBar(`Volume ${v.driveLetter} (${v.label || v.fileSystem})`, `${used.toFixed(1)} / ${v.sizeGB} GB (${pct}%)`, pct, pct > 90 ? "fill-red" : "fill-cyan");
+      }).join("");
+      const healthBars = `
+        ${life !== null && life !== undefined ? gaugeBar("SSD Remaining Life", `${life}%`, life, life < 30 ? "fill-red" : (life < 70 ? "fill-amber" : "fill-green")) : ""}
+        ${temp !== null && temp !== undefined ? gaugeBar("Drive Temperature", `${temp} C`, Math.min(100, Math.round((temp / 75) * 100)), temp >= 55 ? "fill-red" : (temp >= 45 ? "fill-amber" : "fill-green")) : ""}
+      `;
       return `<div class="panel">
-      <h3>Drive #${esc(d.driveIndex)}: ${esc(d.model.value)} (${esc(d.capacityGB.value)} GB ${esc(d.mediaType.value)} / ${esc(d.interface.value)})</h3>
-      <table><tbody>${renderMetricRows({ model: d.model, serialNumber: d.serialNumber, firmwareVersion: d.firmwareVersion, interface: d.interface, healthStatus: d.healthStatus, temperatureC: d.temperatureC, powerOnHours: d.powerOnHours, powerCycleCount: d.powerCycleCount, ssdRemainingLifePct: d.ssdRemainingLifePct })}</tbody></table>
-      <details style="margin-top:10px"><summary style="cursor:pointer;color:var(--accent)">Show Raw SMART Attributes (${attrs.length})</summary>
-        <table><thead><tr><th>ID</th><th>Attribute</th><th>Current</th><th>Worst</th><th>Raw</th><th>Decoded</th></tr></thead>
+      <h3>Drive #${esc(d.driveIndex)}: ${esc(d.model.value)} (${esc(d.capacityGB.value)} GB ${esc(d.mediaType.value)} // ${esc(d.interface.value)})</h3>
+      <div class="visual-grid">${volBars}${healthBars}</div>
+      <table>${METRIC_THEAD}<tbody>${renderMetricRows({ model: d.model, serialNumber: d.serialNumber, firmwareVersion: d.firmwareVersion, interface: d.interface, healthStatus: d.healthStatus, temperatureC: d.temperatureC, powerOnHours: d.powerOnHours, powerCycleCount: d.powerCycleCount, ssdRemainingLifePct: d.ssdRemainingLifePct })}</tbody></table>
+      <details style="margin-top:10px"><summary style="cursor:pointer;color:var(--neon-cyan)">Inspect Raw SMART Attributes (${attrs.length})</summary>
+        <table style="margin-top:8px"><thead><tr><th>ID</th><th>Attribute</th><th>Current</th><th>Worst</th><th>Raw</th><th>Decoded</th></tr></thead>
         <tbody>${attrs.map(a => `<tr><td class="mono">${esc(a.idHex)}</td><td>${esc(a.name)}</td><td>${esc(a.current)}</td><td>${esc(a.worst)}</td><td class="mono">${esc(a.rawValue)}</td><td>${esc(a.decodedValue)}</td></tr>`).join("")}</tbody></table>
       </details>
     </div>`;
     }).join("");
 
-    // Battery Tab
+    // Battery Tab + Visuals
     if (bat.present) {
+      const bHealth = Number(bat.summary?.batteryHealthPct?.value || 0);
+      const bCharge = Number(bat.summary?.currentChargePct?.value || 0);
+      const bFill = bHealth >= 80 ? "fill-green" : (bHealth >= 55 ? "fill-amber" : "fill-red");
+      document.getElementById("battery-visuals").innerHTML = `<div class="visual-grid">
+        ${gaugeBar(`Battery Health (${bat.summary?.fullChargeMWh?.value || "?"} / ${bat.summary?.designCapacityMWh?.value || "?"} mWh)`, `${bHealth}%`, bHealth, bFill)}
+        ${gaugeBar(`Current Charge (${bat.summary?.acConnected?.value ? "AC Connected" : "On Battery"})`, `${bCharge}%`, bCharge, "fill-cyan")}
+      </div>`;
+
       let batHtml = renderMetricRows(bat.summary);
       const bats = asArray(bat.batteries);
       if (bats.length > 1) {
@@ -345,11 +318,12 @@
       const capHist = asArray(bat.capacityHistory);
       if (capHist.length > 1) {
         const histSamples = capHist.map((h, i) => ({ elapsedSec: i, xLabel: `${h.startDate}`, healthPct: h.healthPct, fullChargeMWh: h.fullChargeMWh }));
-        renderChart("chart-bat-history", "Historical Battery Health % (from Windows powercfg)", histSamples, [
-          { key: "healthPct", label: "Health %", color: "#22c55e", unit: "%" }
+        renderChart("chart-bat-history", "Historical Battery Health % (powercfg)", histSamples, [
+          { key: "healthPct", label: "Health %", color: "#00ff88", unit: "%" }
         ], [], [capHist[0].startDate || "Start", capHist[capHist.length - 1].endDate || "Latest"]);
       }
     } else {
+      document.getElementById("battery-visuals").innerHTML = "";
       document.getElementById("battery-metrics").innerHTML = "<tr><td colspan='5'>No battery detected on this system.</td></tr>";
     }
 
@@ -361,16 +335,16 @@
     document.getElementById("events-summary").innerHTML = `WHEA Hardware Errors (30d): <strong>${esc(ev.wheaHardwareErrors)}</strong> &nbsp;|&nbsp; GPU TDR Resets 4101 (30d): <strong>${esc(ev.gpuTdr4101)}</strong> &nbsp;|&nbsp; Kernel-Power 41 (30d): <strong>${esc(ev.kernelPower41)}</strong>`;
 
     document.getElementById("touch-status").textContent = `Touchscreen Detected: ${per.displays?.touchscreenPresent ? `Yes (${per.displays.maxTouchPoints} touch points)` : "No"}`;
-    document.getElementById("displays-table").innerHTML = asArray(per.displays?.monitors).map(m => `<tr><td>${esc(m.panelName)}</td><td>${esc(m.manufacturerCode)}</td><td>${esc(m.resolution)} @ ${esc(m.refreshRateHz)}Hz</td><td>${esc(m.diagonalInches)}"</td><td>${esc(m.manufactureYear)} W${esc(m.manufactureWeek)}</td></tr>`).join("");
+    document.getElementById("displays-table").innerHTML = asArray(per.displays?.monitors).map(m => `<tr><td>${esc(m.panelName)}</td><td>${esc(m.manufacturerCode)}</td><td class="mono">${esc(m.resolution)} @ ${esc(m.refreshRateHz)}Hz</td><td>${esc(m.diagonalInches)}"</td><td>${esc(m.manufactureYear)} W${esc(m.manufactureWeek)}</td></tr>`).join("");
     document.getElementById("net-table").innerHTML = asArray(per.network?.adapters).map(n => `<tr><td>${esc(n.name)}</td><td>${esc(n.type)} ${n.wifiGeneration ? `(${esc(n.wifiGeneration)})` : ""}</td><td>${esc(n.status)}</td><td>${esc(n.linkSpeed)}</td><td class="mono">${esc(n.macAddress)}</td></tr>`).join("");
-    document.getElementById("bt-list").innerHTML = asArray(per.network?.bluetooth).map(b => `<li>${esc(b.name)} — ${badge(b.status, b.status === "OK" ? "normal" : "warning")} ${b.version ? `(${esc(b.version)})` : ""}</li>`).join("") || "<li>No Bluetooth adapter detected</li>";
+    document.getElementById("bt-list").innerHTML = asArray(per.network?.bluetooth).map(b => `<li>${esc(b.name)} - ${badge(b.status, b.status === "OK" ? "normal" : "warning")} ${b.version ? `(${esc(b.version)})` : ""}</li>`).join("") || "<li>No Bluetooth adapter detected</li>";
 
     const mm = per.multimedia || {};
     const pr = per.peripherals || {};
     document.getElementById("peripherals-cards").innerHTML = `
       <div class="card"><h3>Cameras</h3><div class="meta">${asArray(mm.cameras).map(c => `${esc(c.name)} (${esc(c.status)})`).join("<br>") || "None detected"}</div></div>
-      <div class="card"><h3>Audio Controllers &amp; Endpoints</h3><div class="meta">${asArray(mm.audioEndpoints).map(a => `${esc(a.name)} (${esc(a.status)})`).join("<br>") || "None"}</div></div>
-      <div class="card"><h3>USB / Thunderbolt Controllers</h3><div class="meta">${asArray(pr.usbControllers).map(u => esc(u.name)).join("<br>") || "None"}</div></div>
+      <div class="card"><h3>Audio Endpoints</h3><div class="meta">${asArray(mm.audioEndpoints).map(a => `${esc(a.name)} (${esc(a.status)})`).join("<br>") || "None"}</div></div>
+      <div class="card"><h3>USB / Thunderbolt</h3><div class="meta">${asArray(pr.usbControllers).map(u => esc(u.name)).join("<br>") || "None"}</div></div>
       <div class="card"><h3>Connected USB &amp; Biometrics</h3><div class="meta">${[...asArray(pr.connectedUsb), ...asArray(pr.biometrics)].map(u => `${esc(u.name)} (${esc(u.status)})`).join("<br>") || "None connected"}</div></div>
     `;
 
@@ -379,47 +353,92 @@
       ? pnpErrs.map(e => `<tr><td>${esc(e.name)}</td><td>${esc(e.class)}</td><td>${badge("Code " + e.errorCode, "warning")}</td><td>${esc(e.errorText)}</td></tr>`).join("")
       : "<tr><td colspan='4'>No Device Manager error devices detected.</td></tr>";
 
-    // Stress Test Tab
+    // Stress Test Tab & Live Runner Hint
+    const isHttp = window.location.protocol.startsWith("http");
+    document.getElementById("stress-runner-mode-hint").textContent = isHttp
+      ? "Connected to local PowerShell server (127.0.0.1). Click any test below to execute live and stream results into the charts."
+      : "Opened as static offline HTML (file://). Click any test below to copy its PowerShell command, or launch with -ServeDashboard for 1-click browser execution.";
+
     if (str && stressResults.length) {
       document.getElementById("stress-cards").innerHTML = stressResults.map(r => {
         const rows = Object.entries(r)
           .filter(([k, v]) => !["component", "status", "notes"].includes(k) && v !== null && v !== undefined)
           .map(([k, v]) => `<tr><td>${esc(STRESS_LABELS[k] || k)}</td><td class="mono">${esc(v)}</td></tr>`).join("");
         return `<div class="card">
-          <h3>${esc(r.component)} Stress Test</h3>
+          <h3>${esc(r.component)}</h3>
           <div class="big">${badge(r.status, r.status)}</div>
           <div class="meta">${esc(r.notes)}</div>
-          <table style="margin-top:8px"><tbody>${rows}</tbody></table>
+          <table style="margin-top:8px"><thead><tr><th>Parameter</th><th>Measured Result</th></tr></thead><tbody>${rows}</tbody></table>
         </div>`;
       }).join("");
 
       const samples = asArray(str.telemetry?.samples);
       const markers = asArray(str.telemetry?.markers);
       if (str.telemetry?.capabilities?.limitations) {
-        document.getElementById("stress-sensor-note").innerHTML = `<div class="notice-box warn"><strong>Sensor Transparency:</strong> ${esc(str.telemetry.capabilities.limitations)}</div>`;
+        document.getElementById("stress-sensor-note").innerHTML = `<div class="notice-box warn"><strong>Sensor Notice:</strong> ${esc(str.telemetry.capabilities.limitations)}</div>`;
+      } else {
+        document.getElementById("stress-sensor-note").innerHTML = "";
       }
       renderChart("chart-cpu-util", "CPU Utilization (%)", samples, [
-        { key: "cpuUtilPct", label: "CPU Util", color: "#38bdf8", unit: "%" }
+        { key: "cpuUtilPct", label: "CPU Util", color: "#00f0ff", unit: "%" }
       ], markers);
       renderChart("chart-cpu-clock", "CPU Effective Clock Speed (MHz)", samples, [
-        { key: "cpuClockMHz", label: "Clock", color: "#a855f7", unit: " MHz" }
+        { key: "cpuClockMHz", label: "Clock", color: "#c084fc", unit: " MHz" }
       ], markers);
       renderChart("chart-temps", "Hardware Temperatures (CPU / GPU / Storage)", samples, [
-        { key: "cpuTempC", label: "CPU Temp", color: "#ef4444", unit: "C" },
-        { key: "gpuTempC", label: "GPU Temp", color: "#f97316", unit: "C" },
-        { key: "diskMaxTempC", label: "Disk Max Temp", color: "#eab308", unit: "C" }
+        { key: "cpuTempC", label: "CPU Temp", color: "#ff3366", unit: "C" },
+        { key: "gpuTempC", label: "GPU Temp", color: "#ffb000", unit: "C" },
+        { key: "diskMaxTempC", label: "Disk Max Temp", color: "#00ff88", unit: "C" }
       ], markers);
       renderChart("chart-gpu-ram", "GPU Utilization % & RAM Load %", samples, [
-        { key: "gpuUtilPct", label: "GPU Util", color: "#22c55e", unit: "%" },
-        { key: "ramLoadPct", label: "RAM Load", color: "#38bdf8", unit: "%" }
+        { key: "gpuUtilPct", label: "GPU Util", color: "#00ff88", unit: "%" },
+        { key: "ramLoadPct", label: "RAM Load", color: "#00f0ff", unit: "%" }
       ], markers);
       renderChart("chart-bat-drain", "Battery Charge % During Stress", samples, [
-        { key: "batteryPct", label: "Battery %", color: "#22c55e", unit: "%" }
+        { key: "batteryPct", label: "Battery %", color: "#00ff88", unit: "%" }
       ], markers);
     } else {
-      document.getElementById("stress-cards").innerHTML = `<div class="notice-box">No stress test was executed in this Read-Only inspection run. Run <span class="mono">.\\Inspect-Device.ps1 -StressMode Quick</span> to capture live thermal, stability, and performance graphs.</div>`;
+      document.getElementById("stress-cards").innerHTML = `<div class="notice-box">No stress test recorded yet. Use the Stress Test Runner above.</div>`;
     }
   }
+
+  // Stress Test Runner Click Handlers
+  document.querySelectorAll(".stress-btn").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const mode = btn.dataset.mode;
+      const dur = btn.dataset.dur;
+      const statusEl = document.getElementById("stress-runner-status");
+
+      if (!window.location.protocol.startsWith("http")) {
+        const cmd = `powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\\DeviceInspector\\Inspect-Device.ps1" -StressMode ${mode} -DurationSeconds ${dur} -ServeDashboard`;
+        statusEl.innerHTML = `<div class="stress-cmd-box"><span class="mono">${esc(cmd)}</span><button class="primary" id="btn-copy-stress-cmd">Copy Command</button></div>`;
+        const copyBtn = document.getElementById("btn-copy-stress-cmd");
+        copyBtn.addEventListener("click", () => {
+          if (navigator.clipboard) navigator.clipboard.writeText(cmd).then(() => { copyBtn.textContent = "Copied!"; });
+        });
+        return;
+      }
+
+      document.querySelectorAll(".stress-btn").forEach(b => b.disabled = true);
+      statusEl.innerHTML = `<div class="notice-box">${badge("Running", "measured")} Executing <strong>${esc(mode)}</strong> stress test (${esc(dur)}s)... Do not close PowerShell window.</div>`;
+      try {
+        const resp = await fetch(`/api/stress?mode=${encodeURIComponent(mode)}&duration=${encodeURIComponent(dur)}`, { method: "POST" });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        if (data.stressTest) {
+          R.stressTest = data.stressTest;
+          populate();
+          statusEl.innerHTML = `<div class="notice-box">${badge("Complete", "Passed")} ${esc(mode)} stress test finished. Charts and cards updated below.</div>`;
+        } else {
+          throw new Error(data.error || "No stressTest payload returned");
+        }
+      } catch (err) {
+        statusEl.innerHTML = `<div class="notice-box warn">${badge("Error", "Failed")} Stress test failed: ${esc(err.message)}</div>`;
+      } finally {
+        document.querySelectorAll(".stress-btn").forEach(b => b.disabled = false);
+      }
+    });
+  });
 
   let kbActive = false;
   document.querySelectorAll("nav.tabs button").forEach(btn => {
@@ -458,7 +477,7 @@
   function showOverlayColor() {
     const c = colors[colorIdx];
     overlay.style.background = c.bg;
-    overlay.querySelector(".hint").textContent = `${c.label} — Click / Right Arrow for next, ESC to exit (${colorIdx + 1}/${colors.length})`;
+    overlay.querySelector(".hint").textContent = `${c.label} - Click / Right Arrow for next, ESC to exit (${colorIdx + 1}/${colors.length})`;
   }
   document.getElementById("btn-display-test").addEventListener("click", () => {
     colorIdx = 0; overlay.style.display = "flex"; showOverlayColor();
@@ -576,13 +595,13 @@
       const data = new Uint8Array(analyser.frequencyBinCount);
       const canvas = document.getElementById("mic-canvas");
       const c2d = canvas.getContext("2d");
-      msg.textContent = "Microphone live — speak into mic to see level bar.";
+      msg.textContent = "Microphone live - speak into mic to see level bar.";
       function draw() {
         if (!micStream) return;
         analyser.getByteFrequencyData(data);
         const avg = data.reduce((a, b) => a + b, 0) / data.length;
-        c2d.fillStyle = "#0b1120"; c2d.fillRect(0, 0, canvas.width, canvas.height);
-        c2d.fillStyle = avg > 20 ? "#22c55e" : "#38bdf8";
+        c2d.fillStyle = "#020503"; c2d.fillRect(0, 0, canvas.width, canvas.height);
+        c2d.fillStyle = avg > 20 ? "#00ff88" : "#00f0ff";
         c2d.fillRect(10, 18, Math.min(canvas.width - 20, avg * 4), 28);
         requestAnimationFrame(draw);
       }

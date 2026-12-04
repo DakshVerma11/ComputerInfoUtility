@@ -127,7 +127,7 @@ $warnCount = @($allFindings | Where-Object { $_.severity -eq 'warning' }).Count
 Write-Host "Findings    : $critCount Critical, $warnCount Warning, $(($allFindings.Count - $critCount - $warnCount)) Info"
 
 if ($ServeDashboard) {
-    Start-LoopbackReportServer -HtmlPath $exported.htmlPath
+    Start-LoopbackReportServer -HtmlPath $exported.htmlPath -ReportObject $report -ToolsDir $toolsDir
 }
 elseif (-not $NoBrowser) {
     Start-Process $exported.htmlPath

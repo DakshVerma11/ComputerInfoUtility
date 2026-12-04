@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Windows Device Inspector Report</title>
+  <title>DeviceInspector // Hardware Forensics &amp; Diagnostics</title>
   <style>
     /* __INLINE_CSS__ */
   </style>
@@ -11,12 +11,12 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <h1>Windows Hardware Inspection &amp; Verification Report</h1>
-      <div class="subtitle" id="header-meta">Loading session...</div>
+      <h1>&gt;_ DEVICE_INSPECTOR // HARDWARE FORENSICS</h1>
+      <div class="subtitle" id="header-meta">Initializing telemetry...</div>
     </div>
     <div class="actions no-print">
-      <button class="primary" id="btn-export-json">Export Raw JSON</button>
-      <button onclick="window.print()">Print / Save PDF</button>
+      <button class="primary" id="btn-export-json">Export JSON</button>
+      <button class="cyan" onclick="window.print()">Print / PDF</button>
     </div>
   </header>
 
@@ -31,12 +31,10 @@
   </nav>
 
   <main>
-    <div class="notice-box" id="integrity-banner">Verifying report integrity...</div>
-
     <section class="tab-panel active" id="tab-overview">
       <div class="grid-cards" id="overview-cards"></div>
       <div class="panel">
-        <h2>Diagnostic Findings &amp; Spoofing Cross-Checks</h2>
+        <h2>Diagnostic Findings &amp; Anti-Spoofing Cross-Checks</h2>
         <div id="findings-list"></div>
       </div>
     </section>
@@ -44,24 +42,25 @@
     <section class="tab-panel" id="tab-cpu-ram">
       <div class="panel">
         <h2>CPU 4-Layer Anti-Spoofing Cross-Check</h2>
-        <table><thead><tr><th>Layer</th><th>Reported Processor String</th></tr></thead><tbody id="cpu-layers"></tbody></table>
+        <table><thead><tr><th>Verification Layer</th><th>Reported Processor String</th></tr></thead><tbody id="cpu-layers"></tbody></table>
       </div>
       <div class="panel">
         <h2>CPU Specifications &amp; Provenance</h2>
         <table><thead><tr><th>Metric</th><th>Value</th><th>Classification / Status</th><th>Source &amp; Method</th><th>Confidence</th></tr></thead><tbody id="cpu-metrics"></tbody></table>
       </div>
       <div class="panel">
-        <h2>RAM Summary &amp; Provenance</h2>
+        <h2>RAM Allocation Visual &amp; Slot Topology</h2>
+        <div id="ram-visuals"></div>
         <table><thead><tr><th>Metric</th><th>Value</th><th>Classification / Status</th><th>Source &amp; Method</th><th>Confidence</th></tr></thead><tbody id="ram-metrics"></tbody></table>
         <h3 style="margin-top:16px">Physical Memory Slots (SMBIOS Type 17)</h3>
-        <table><thead><tr><th>Slot</th><th>Capacity</th><th>Type / Form</th><th>Manufacturer</th><th>Part #</th><th>Rated -> Configured</th></tr></thead><tbody id="ram-modules"></tbody></table>
+        <table><thead><tr><th>Slot</th><th>Capacity</th><th>Type / Form</th><th>Manufacturer</th><th>Part #</th><th>Rated -&gt; Configured</th></tr></thead><tbody id="ram-modules"></tbody></table>
       </div>
     </section>
 
     <section class="tab-panel" id="tab-gpu-storage">
       <div id="gpu-list"></div>
       <div class="panel">
-        <h2>Virtual / Indirect Display Adapters (Separated from Hardware GPUs)</h2>
+        <h2>Virtual / Indirect Display Adapters (Separated from PCI GPUs)</h2>
         <ul id="gpu-virtual"></ul>
       </div>
       <div id="storage-list"></div>
@@ -69,7 +68,8 @@
 
     <section class="tab-panel" id="tab-battery-sys">
       <div class="panel">
-        <h2>Battery Health &amp; Capacity</h2>
+        <h2>Battery Health &amp; Capacity Visuals</h2>
+        <div id="battery-visuals"></div>
         <table><thead><tr><th>Metric</th><th>Value</th><th>Classification / Status</th><th>Source &amp; Method</th><th>Confidence</th></tr></thead><tbody id="battery-metrics"></tbody></table>
         <div class="chart-wrap" id="chart-bat-history" style="margin-top:14px"></div>
       </div>
@@ -81,7 +81,7 @@
         <h2>Windows, Security &amp; 30-Day Event Forensics</h2>
         <div class="notice-box" id="events-summary"></div>
         <table><thead><tr><th>Metric</th><th>Value</th><th>Classification / Status</th><th>Source &amp; Method</th><th>Confidence</th></tr></thead><tbody id="win-metrics"></tbody></table>
-        <table style="margin-top:12px"><tbody id="sec-metrics"></tbody></table>
+        <table style="margin-top:12px"><thead><tr><th>Security Check</th><th>Value</th><th>Classification / Status</th><th>Source &amp; Method</th><th>Confidence</th></tr></thead><tbody id="sec-metrics"></tbody></table>
       </div>
     </section>
 
@@ -108,6 +108,22 @@
     </section>
 
     <section class="tab-panel" id="tab-stress">
+      <div class="stress-launcher no-print">
+        <h3>&gt;_ Stress Test &amp; Benchmark Runner</h3>
+        <div class="meta" id="stress-runner-mode-hint"></div>
+        <div class="actions" style="margin-top:10px">
+          <button class="primary stress-btn" data-mode="Quick" data-dur="30">Quick Stress (30s)</button>
+          <button class="primary stress-btn" data-mode="Quick" data-dur="180">Quick Stress (3m Default)</button>
+          <button class="cyan stress-btn" data-mode="CPU" data-dur="60">CPU Stress (60s)</button>
+          <button class="cyan stress-btn" data-mode="RAM" data-dur="45">RAM Verify (45s)</button>
+          <button class="cyan stress-btn" data-mode="GPU" data-dur="60">GPU Compute (60s)</button>
+          <button class="cyan stress-btn" data-mode="Storage" data-dur="30">Storage Zero-Write Read (30s)</button>
+          <button class="cyan stress-btn" data-mode="Battery" data-dur="60">Battery Drain (60s)</button>
+          <button class="warn-btn stress-btn" data-mode="Combined" data-dur="90">Combined CPU+GPU (90s)</button>
+        </div>
+        <div id="stress-runner-status" style="margin-top:10px"></div>
+      </div>
+
       <div id="stress-sensor-note"></div>
       <div class="grid-cards" id="stress-cards"></div>
       <div class="chart-wrap" id="chart-cpu-util"></div>
@@ -134,7 +150,7 @@
         <div class="actions">
           <button id="btn-spk-left">Play Left Channel (440 Hz)</button>
           <button id="btn-spk-right">Play Right Channel (554 Hz)</button>
-          <button id="btn-spk-sweep">Play Stereo Sweep (120–4000 Hz)</button>
+          <button id="btn-spk-sweep">Play Stereo Sweep (120-4000 Hz)</button>
         </div>
       </div>
       <div class="panel">
