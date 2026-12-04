@@ -20,6 +20,18 @@ A native Windows 10/11 diagnostic, anti-spoofing, and controlled stress-testing 
 
 Works natively on **Windows 10 and Windows 11** using built-in Windows PowerShell 5.1+ (no Python, Node.js, or internet connection required at runtime).
 
+### One-Line Launch (PowerShell)
+```powershell
+irm https://raw.githubusercontent.com/DakshVerma11/ComputerInfoUtility/main/install.ps1 | iex
+```
+
+### Safer Download-and-Inspect Launch (Recommended)
+```powershell
+Invoke-WebRequest https://raw.githubusercontent.com/DakshVerma11/ComputerInfoUtility/main/install.ps1 -OutFile install.ps1
+.\install.ps1 -InspectOnly
+```
+
+### Running from a Local / USB Copy
 ```powershell
 # 1. Read-Only Hardware & Anti-Spoofing Inspection (Recommended First Step)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Inspect-Device.ps1

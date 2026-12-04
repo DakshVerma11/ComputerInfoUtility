@@ -18,9 +18,15 @@ Instead, follow one of these safer workflows:
    ```
 
 ### Option B: Verified Downloader (`install.ps1`)
-Download `install.ps1`, inspect it, and run with `-ExpectedSha256` (or `-InspectOnly` to review extracted files first):
+Download `install.ps1`, inspect it, and run with `-InspectOnly` (or `-ExpectedSha256` for pinned releases):
 ```powershell
-.\install.ps1 -Repo "<owner>/ComputerInfoUtility" -Version "v0.1.0" -InspectOnly
+Invoke-WebRequest https://raw.githubusercontent.com/DakshVerma11/ComputerInfoUtility/main/install.ps1 -OutFile install.ps1
+.\install.ps1 -InspectOnly
+```
+
+Or launch directly:
+```powershell
+irm https://raw.githubusercontent.com/DakshVerma11/ComputerInfoUtility/main/install.ps1 | iex
 ```
 
 ---
@@ -40,7 +46,7 @@ The utility works 100% out of the box with zero third-party binaries. For deeper
    git add .
    git commit -m "Initial MVP release"
    git branch -M main
-   git remote add origin https://github.com/<owner>/ComputerInfoUtility.git
+   git remote add origin https://github.com/DakshVerma11/ComputerInfoUtility.git
    git push -u origin main
    ```
 2. **Create Versioned Release Archive & Checksums:**
