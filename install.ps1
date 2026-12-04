@@ -1,14 +1,8 @@
-﻿<#
-.SYNOPSIS
-    Safe, verifiable downloader & launcher for Windows Hardware Inspection Utility.
-.DESCRIPTION
-    Downloads a versioned release archive from GitHub and verifies its SHA-256 checksum
-    against SHA256SUMS.txt (or -ExpectedSha256). If no release tag is published yet,
-    falls back to the main branch archive with a clear notice. Supports -InspectOnly
-    to review files before execution and never silently modifies Windows settings.
-.EXAMPLE
-    .\install.ps1 -InspectOnly
-#>
+﻿# Safe, verifiable downloader & launcher for Windows Hardware Inspection Utility.
+# Usage:
+#   irm https://raw.githubusercontent.com/DakshVerma11/ComputerInfoUtility/main/install.ps1 | iex
+#   .\install.ps1 -InspectOnly
+
 [CmdletBinding()]
 param(
     [string]$Repo = 'DakshVerma11/ComputerInfoUtility',
