@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Windows Device Inspector Report</title>
+  <style>
+    /* __INLINE_CSS__ */
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>Windows Hardware Inspection &amp; Verification Report</h1>
+      <div class="subtitle" id="header-meta">Loading session...</div>
+    </div>
+    <div class="actions no-print">
+      <button class="primary" id="btn-export-json">Export Raw JSON</button>
+      <button onclick="window.print()">Print / Save PDF</button>
+    </div>
+  </header>
+
+  <nav class="tabs no-print">
+    <button class="active" data-tab="overview">Overview &amp; Findings</button>
+    <button data-tab="cpu-ram">CPU &amp; RAM</button>
+    <button data-tab="gpu-storage">GPU &amp; Storage</button>
+    <button data-tab="battery-sys">Battery, BIOS &amp; Security</button>
+    <button data-tab="peripherals">Displays, Network &amp; Devices</button>
+    <button data-tab="stress">Stress Tests &amp; Graphs</button>
+    <button data-tab="interactive">Interactive Buyer Tests</button>
+  </nav>
+
+  <main>
+    <div class="notice-box" id="integrity-banner">Verifying report integrity...</div>
+
+    <section class="tab-panel active" id="tab-overview">
+      <div class="grid-cards" id="overview-cards"></div>
+      <div class="panel">
+        <h2>Diagnostic Findings &amp; Spoofing Cross-Checks</h2>
+        <div id="findings-list"></div>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-cpu-ram">
+      <div class="panel">
+        <h2>CPU 4-Layer Anti-Spoofing Cross-Check</h2>
+        <table><thead><tr><th>Layer</th><th>Reported Processor String</th></tr></thead><tbody id="cpu-layers"></tbody></table>
+      </div>
+      <div class="panel">
+        <h2>CPU Specifications &amp; Provenance</h2>
+        <table><thead><tr><th>Metric</th><th>Value</th><th>Classification / Status</th><th>Source &amp; Method</th><th>Confidence</th></tr></thead><tbody id="cpu-metrics"></tbody></table>
+      </div>
+      <div class="panel">
+        <h2>RAM Summary &amp; Provenance</h2>
+        <table><thead><tr><th>Metric</th><th>Value</th><th>Classification / Status</th><th>Source &amp; Method</th><th>Confidence</th></tr></thead><tbody id="ram-metrics"></tbody></table>
+        <h3 style="margin-top:16px">Physical Memory Slots (SMBIOS Type 17)</h3>
+        <table><thead><tr><th>Slot</th><th>Capacity</th><th>Type / Form</th><th>Manufacturer</th><th>Part #</th><th>Rated -> Configured</th></tr></thead><tbody id="ram-modules"></tbody></table>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-gpu-storage">
+      <div id="gpu-list"></div>
+      <div class="panel">
+        <h2>Virtual / Indirect Display Adapters (Separated from Hardware GPUs)</h2>
+        <ul id="gpu-virtual"></ul>
+      </div>
+      <div id="storage-list"></div>
+    </section>
+
+    <section class="tab-panel" id="tab-battery-sys">
+      <div class="panel">
+        <h2>Battery Health &amp; Capacity</h2>
+        <table><thead><tr><th>Metric</th><th>Value</th><th>Classification / Status</th><th>Source &amp; Method</th><th>Confidence</th></tr></thead><tbody id="battery-metrics"></tbody></table>
+        <div class="chart-wrap" id="chart-bat-history" style="margin-top:14px"></div>
+      </div>
+      <div class="panel">
+        <h2>Motherboard &amp; BIOS</h2>
+        <table><thead><tr><th>Metric</th><th>Value</th><th>Classification / Status</th><th>Source &amp; Method</th><th>Confidence</th></tr></thead><tbody id="mobo-metrics"></tbody></table>
+      </div>
+      <div class="panel">
+        <h2>Windows, Security &amp; 30-Day Event Forensics</h2>
+        <div class="notice-box" id="events-summary"></div>
+        <table><thead><tr><th>Metric</th><th>Value</th><th>Classification / Status</th><th>Source &amp; Method</th><th>Confidence</th></tr></thead><tbody id="win-metrics"></tbody></table>
+        <table style="margin-top:12px"><tbody id="sec-metrics"></tbody></table>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-peripherals">
+      <div class="panel">
+        <h2>Displays (EDID) &amp; Touchscreen</h2>
+        <div id="touch-status" class="meta" style="margin-bottom:8px"></div>
+        <table><thead><tr><th>Panel</th><th>Mfg</th><th>Native Resolution</th><th>Size</th><th>Manufactured</th></tr></thead><tbody id="displays-table"></tbody></table>
+      </div>
+      <div class="panel">
+        <h2>Network &amp; Bluetooth</h2>
+        <table><thead><tr><th>Name</th><th>Type / Wi-Fi Gen</th><th>Status</th><th>Link Speed</th><th>MAC</th></tr></thead><tbody id="net-table"></tbody></table>
+        <h3 style="margin-top:14px">Bluetooth Adapters</h3>
+        <ul id="bt-list"></ul>
+      </div>
+      <div class="panel">
+        <h2>Cameras, Audio, USB &amp; Biometric Peripherals</h2>
+        <div class="grid-cards" id="peripherals-cards"></div>
+      </div>
+      <div class="panel">
+        <h2>Device Manager Error Devices</h2>
+        <table><thead><tr><th>Device</th><th>Class</th><th>Code</th><th>Description</th></tr></thead><tbody id="pnp-errors-table"></tbody></table>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-stress">
+      <div id="stress-sensor-note"></div>
+      <div class="grid-cards" id="stress-cards"></div>
+      <div class="chart-wrap" id="chart-cpu-util"></div>
+      <div class="chart-wrap" id="chart-cpu-clock"></div>
+      <div class="chart-wrap" id="chart-temps"></div>
+      <div class="chart-wrap" id="chart-gpu-ram"></div>
+      <div class="chart-wrap" id="chart-bat-drain"></div>
+    </section>
+
+    <section class="tab-panel" id="tab-interactive">
+      <div class="panel">
+        <h2>1. Display Dead-Pixel, Uniformity &amp; Backlight Bleed Test</h2>
+        <p class="meta">Launches a fullscreen color cycler. Click or press Right Arrow to cycle colors; press ESC to exit.</p>
+        <button class="primary" id="btn-display-test">Launch Fullscreen Display Test</button>
+      </div>
+      <div class="panel">
+        <h2>2. Keyboard &amp; Key-Chatter Test</h2>
+        <button id="btn-kb-toggle">Enable Keyboard Capture</button>
+        <span id="kb-status" class="meta" style="margin-left:10px">Click Enable and press every physical key.</span>
+        <div class="kb-grid" id="kb-grid"></div>
+      </div>
+      <div class="panel">
+        <h2>3. Speaker Stereo &amp; Frequency Sweep (Offline Web Audio)</h2>
+        <div class="actions">
+          <button id="btn-spk-left">Play Left Channel (440 Hz)</button>
+          <button id="btn-spk-right">Play Right Channel (554 Hz)</button>
+          <button id="btn-spk-sweep">Play Stereo Sweep (120–4000 Hz)</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>4. Camera &amp; Microphone Consent Verification</h2>
+        <div class="actions" style="margin-bottom:10px">
+          <button id="btn-cam-test">Toggle Camera Preview</button>
+          <button id="btn-mic-test">Toggle Microphone Level Meter</button>
+        </div>
+        <div id="cam-msg" class="meta"></div>
+        <video id="cam-video" class="cam-preview" autoplay playsinline muted></video>
+        <div id="mic-msg" class="meta" style="margin-top:10px"></div>
+        <canvas id="mic-canvas" class="mic-meter" width="440" height="64"></canvas>
+      </div>
+    </section>
+  </main>
+
+  <div id="display-overlay"><div class="hint"></div></div>
+
+  <script>
+    window.__DEVICE_REPORT__ = __REPORT_JSON__;
+    window.__CANONICAL_PAYLOAD__ = __CANONICAL_JSON_STRING__;
+  </script>
+  <script>
+    /* __INLINE_JS__ */
+  </script>
+</body>
+</html>

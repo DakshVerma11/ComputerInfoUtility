@@ -1,0 +1,5 @@
+reports/
+tools/*.exe
+tools/*.dll
+*.zip
+SHA256SUMS.txt
