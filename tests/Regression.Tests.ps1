@@ -175,6 +175,14 @@ Run-RegTest -Name 'Regression (C2-02/C2-03/C2-04/C2-07): NVMe IOCTL Mock, Unpriv
     if ($dIds -notcontains 'CPU-VM-GUEST') { throw "Hyper-V Guest VM (IsHyperVRootPartition=false) should trigger CPU-VM-GUEST" }
 }
 
+Run-RegTest -Name 'Regression (PS5.1 Encoding): All .ps1 and .psm1 Files Are Pure 7-Bit ASCII' -Body {
+    $bad = @(Get-ChildItem -Path $rootDir -Recurse -Include *.ps1, *.psm1 | ForEach-Object {
+        $bytes = [System.IO.File]::ReadAllBytes($_.FullName)
+        if ($bytes | Where-Object { $_ -gt 127 }) { $_.Name }
+    })
+    if ($bad.Count -gt 0) { throw "Non-ASCII bytes found in PowerShell files: $($bad -join ', ')" }
+}
+
 Write-Host "`nRegression.Tests: $passed passed, $failed failed."
 if ($failed -gt 0) { exit 1 }
 exit 0

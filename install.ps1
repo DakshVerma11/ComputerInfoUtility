@@ -22,7 +22,7 @@ if (-not $InstallDir) {
     $InstallDir = Join-Path $env:LOCALAPPDATA 'DeviceInspector'
 }
 
-Write-Host "=== Windows Hardware Inspection Utility — Safe Installer ===" -ForegroundColor Cyan
+Write-Host "=== Windows Hardware Inspection Utility - Safe Installer ===" -ForegroundColor Cyan
 Write-Host "Privileges Note : Read-only inspection works as a Standard User."
 Write-Host "                  Optional BitLocker, Get-Tpm, SecureBoot API, and LibreHardwareMonitor"
 Write-Host "                  temperature/fan sensors require running PowerShell as Administrator."

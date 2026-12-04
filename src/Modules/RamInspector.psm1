@@ -220,7 +220,7 @@ function Get-RamInspection {
     if ($installedRefGB -gt 0 -and ($reservedGB / $installedRefGB) -gt 0.25) {
         [void]$findings.Add((New-Finding -Id 'RAM-HIGH-RESERVED' -Severity 'warning' -Category 'RAM' `
             -Title "High Hardware-Reserved RAM (${reservedGB} GB of ${installedRefGB} GB)" `
-            -Summary "${reservedGB} GB is unavailable to Windows. While integrated GPUs reserve 0.5–2 GB, >25% reserved can indicate a bad DIMM channel, bent CPU socket pin, or 32-bit Windows limitation." `
+            -Summary "${reservedGB} GB is unavailable to Windows. While integrated GPUs reserve 0.5-2 GB, >25% reserved can indicate a bad DIMM channel, bent CPU socket pin, or 32-bit Windows limitation." `
             -Evidence @("Installed: ${installedRefGB} GB", "Usable by Windows: ${usableGB} GB") `
             -BuyerGuidance 'Check Resource Monitor Memory tab and test with one RAM stick at a time if desktop.'))
     }
